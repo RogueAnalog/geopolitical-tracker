@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GEOPOLITICAL TRACKER</title>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.104/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.104/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-tertiary: #1a2235;
+            --border: #1e2d4a;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent-red: #ef4444;
+            --accent-orange: #f97316;
+            --accent-yellow: #eab308;
+            --accent-green: #22c55e;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- Layout --- */
+        #app {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- Sidebar --- */
+        #sidebar {
+            width: 420px;
+            min-width: 420px;
+            height: 100vh;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            z-index: 100;
+            overflow: hidden;
+        }
+
+        /* --- Header / Gauge Section --- */
+        #header {
+            padding: 20px 24px 16px;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .header-title h1 {
+            font-size: 14px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--text-primary);
+            font-weight: 700;
+        }
+        .header-title .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+            50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+        }
+        .date-display {
+            font-size: 11px;
+            color: var(--text-muted);
+            letter-spacing: 1px;
+            margin-bottom: 20px;
+        }
+
+        /* --- Gauge --- */
+        .gauge-container {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        .gauge-svg {
+            width: 120px;
+            height: 70px;
+            flex-shrink: 0;
+        }
+        .gauge-bg {
+            fill: none;
+            stroke: var(--bg-tertiary);
+            stroke-width: 8;
+            stroke-linecap: round;
+        }
+        .gauge-fill {
+            fill: none;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1.5s ease, stroke 0.5s ease;
+        }
+        .gauge-info { flex: 1; }
+        .gauge-score {
+            font-size: 42px;
+            font-weight: 800;
+            line-height: 1;
+            margin-bottom: 4px;
+            transition: color 0.5s ease;
+        }
+        .gauge-label {
+            font-size: 10px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+        .gauge-status {
+            font-size: 12px;
+            font-weight: 600;
+            transition: color 0.5s ease;
+        }
+
+        /* --- Events List --- */
+        #events-header {
+            padding: 16px 24px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        #events-header h2 {
+            font-size: 11px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        #events-header .count {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        #refresh-btn {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 10px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+        #refresh-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+        #events-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 16px 16px;
+        }
+        #events-list::-webkit-scrollbar { width: 4px; }
+        #events-list::-webkit-scrollbar-track { background: transparent; }
+        #events-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        .event-card {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .event-card::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; bottom: 0;
+            width: 3px;
+            border-radius: 3px 0 0 3px;
+        }
+        .event-card.severity-critical::before { background: var(--accent-red); }
+        .event-card.severity-high::before { background: var(--accent-orange); }
+        .event-card.severity-medium::before { background: var(--accent-yellow); }
+        .event-card.severity-low::before { background: var(--accent-green); }
+        .event-card:hover {
+            border-color: #2a3a5a;
+            transform: translateX(2px);
+        }
+        .event-card.active {
+            border-color: var(--accent-cyan);
+            background: rgba(6, 182, 212, 0.05);
+        }
+        .event-card-top {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .event-rank {
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--text-muted);
+            min-width: 18px;
+        }
+        .severity-badge {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        .severity-badge.critical { background: rgba(239,68,68,0.15); color: var(--accent-red); }
+        .severity-badge.high { background: rgba(249,115,22,0.15); color: var(--accent-orange); }
+        .severity-badge.medium { background: rgba(234,179,8,0.15); color: var(--accent-yellow); }
+        .severity-badge.low { background: rgba(34,197,94,0.15); color: var(--accent-green); }
+        .event-location {
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .event-location::before {
+            content: '';
+            display: inline-block;
+            width: 4px; height: 4px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+        .event-title {
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.4;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+        .event-source {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        /* --- Globe Area --- */
+        #globe-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+        #cesiumContainer { width: 100%; height: 100%; }
+        .cesium-viewer-toolbar,
+        .cesium-viewer-animationContainer,
+        .cesium-viewer-timelineContainer,
+        .cesium-viewer-fullscreenContainer,
+        .cesium-viewer-infoBoxContainer,
+        .cesium-viewer-selectionIndicatorContainer,
+        .cesium-viewer-bottom,
+        .cesium-credit-logoContainer,
+        .cesium-credit-textContainer,
+        .cesium-widget-credits {
+            display: none !important;
+        }
+
+        /* --- Info Popup --- */
+        #info-popup {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            right: 24px;
+            background: rgba(17, 24, 39, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px 24px;
+            z-index: 200;
+            display: none;
+            max-width: 600px;
+        }
+        #info-popup.visible { display: block; animation: slideUp 0.3s ease; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .popup-close {
+            position: absolute;
+            top: 12px; right: 16px;
+            background: none; border: none;
+            color: var(--text-muted);
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+        .popup-close:hover { color: var(--text-primary); }
+        .popup-severity { display: inline-block; margin-bottom: 8px; }
+        .popup-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            line-height: 1.4;
+            padding-right: 30px;
+        }
+        .popup-description {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+            margin-bottom: 12px;
+        }
+        .popup-meta {
+            display: flex;
+            gap: 16px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .popup-meta a { color: var(--accent-cyan); text-decoration: none; }
+        .popup-meta a:hover { text-decoration: underline; }
+
+        /* --- Loading --- */
+        #loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: var(--bg-primary);
+            z-index: 9000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s ease;
+        }
+        #loading-overlay.fade-out { opacity: 0; pointer-events: none; }
+        .loading-spinner {
+            width: 40px; height: 40px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent-cyan);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 16px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text {
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        /* --- Error Banner --- */
+        #error-banner {
+            display: none;
+            padding: 12px 24px;
+            background: rgba(239, 68, 68, 0.1);
+            border-bottom: 1px solid rgba(239, 68, 68, 0.2);
+            font-size: 12px;
+            color: var(--accent-red);
+        }
+        #error-banner.visible { display: flex; align-items: center; gap: 8px; }
+        #error-banner button {
+            margin-left: auto;
+            background: rgba(239, 68, 68, 0.2);
+            border: none;
+            color: var(--accent-red);
+            padding: 4px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        /* --- Data source note --- */
+        #source-note {
+            padding: 10px 24px;
+            border-top: 1px solid var(--border);
+            font-size: 9px;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">Scanning global threat feeds...</div>
+</div>
+
+<!-- App -->
+<div id="app">
+    <!-- Sidebar -->
+    <div id="sidebar">
+        <div id="header">
+            <div class="header-title">
+                <div class="live-dot"></div>
+                <h1>Geopolitical Tracker</h1>
+            </div>
+            <div class="date-display" id="date-display"></div>
+            <div class="gauge-container">
+                <svg class="gauge-svg" viewBox="0 0 120 70">
+                    <path class="gauge-bg" d="M 15 60 A 45 45 0 0 1 105 60" />
+                    <path class="gauge-fill" id="gauge-arc" d="M 15 60 A 45 45 0 0 1 105 60"
+                        stroke-dasharray="141.37"
+                        stroke-dashoffset="141.37" />
+                </svg>
+                <div class="gauge-info">
+                    <div class="gauge-label">Tension Index</div>
+                    <div class="gauge-score" id="gauge-score">--</div>
+                    <div class="gauge-status" id="gauge-status">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="error-banner">
+            <span id="error-text"></span>
+            <button id="retry-btn">Retry</button>
+        </div>
+
+        <div id="events-header">
+            <h2>Top Events</h2>
+            <button id="refresh-btn" onclick="loadData()">&#8635; Refresh</button>
+        </div>
+        <div id="events-list"></div>
+        <div id="source-note">Data: GDELT Project &amp; Google News RSS &bull; Auto-refreshes every 30 min</div>
+    </div>
+
+    <!-- Globe -->
+    <div id="globe-container">
+        <div id="cesiumContainer"></div>
+        <div id="info-popup">
+            <button class="popup-close" id="popup-close">&times;</button>
+            <div class="popup-severity" id="popup-severity"></div>
+            <div class="popup-title" id="popup-title"></div>
+            <div class="popup-description" id="popup-desc"></div>
+            <div class="popup-meta" id="popup-meta"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIG — No API keys needed!
+// ============================================================
+const CONFIG = {
+    // GDELT GEO 2.0 API — free, no key, returns geolocated world events
+    GDELT_API: 'https://api.gdeltproject.org/api/v2/doc/doc',
+    // Google News RSS — free, no key
+    GNEWS_RSS: 'https://news.google.com/rss/search',
+    // Free CORS proxy for RSS parsing
+    CORS_PROXY: 'https://api.allorigins.win/raw?url=',
+    REFRESH_INTERVAL: 30 * 60 * 1000,
+    SEARCH_QUERIES: [
+        'war conflict military',
+        'missile nuclear sanctions',
+        'troops invasion airstrike',
+        'geopolitical crisis tensions'
+    ]
+};
+
+// Trusted sources — domains AND display names (RSS feeds use names like "CNN", not "cnn.com")
+const TRUSTED_DOMAINS = [
+    'nytimes.com', 'washingtonpost.com', 'wsj.com', 'cnn.com', 'foxnews.com',
+    'nbcnews.com', 'cbsnews.com', 'abcnews.go.com', 'politico.com', 'npr.org',
+    'pbs.org', 'usatoday.com', 'apnews.com', 'bloomberg.com',
+    'reuters.com', 'bbc.com', 'bbc.co.uk', 'theguardian.com', 'ft.com',
+    'aljazeera.com', 'dw.com', 'france24.com', 'economist.com',
+    'osint-news.com', 'defensenews.com', 'janes.com', 'foreignpolicy.com',
+    'foreignaffairs.com', 'thehill.com', 'axios.com', 'thedailybeast.com',
+    'afp.com', 'news.sky.com', 'telegraph.co.uk', 'independent.co.uk',
+    'timesofisrael.com', 'haaretz.com', 'scmp.com', 'kyivindependent.com',
+];
+
+// Display names that RSS feeds use (e.g. Google News returns "CNN" not "cnn.com")
+const TRUSTED_NAMES = [
+    'new york times', 'nyt', 'washington post', 'wall street journal', 'wsj',
+    'cnn', 'fox news', 'nbc news', 'cbs news', 'abc news', 'politico', 'npr',
+    'pbs', 'usa today', 'associated press', 'ap news', 'bloomberg',
+    'reuters', 'bbc', 'the guardian', 'guardian', 'financial times',
+    'al jazeera', 'dw', 'deutsche welle', 'france 24', 'france24', 'the economist',
+    'osint', 'defense news', 'janes', 'jane\'s', 'foreign policy', 'foreign affairs',
+    'the hill', 'axios', 'the daily beast', 'afp', 'sky news', 'the telegraph',
+    'the independent', 'times of israel', 'haaretz', 'south china morning post',
+    'scmp', 'kyiv independent',
+];
+
+function isTrustedSource(article) {
+    const source = (article.source || '').toLowerCase();
+    const url = (article.url || '').toLowerCase();
+    // Check domain in URL
+    if (TRUSTED_DOMAINS.some(d => url.includes(d))) return true;
+    // Check domain in source field (GDELT uses domains)
+    if (TRUSTED_DOMAINS.some(d => source.includes(d))) return true;
+    // Check display name in source field (Google News uses names)
+    if (TRUSTED_NAMES.some(n => source.includes(n))) return true;
+    return false;
+}
+
+// ============================================================
+// GEOCODING LOOKUP
+// ============================================================
+const GEO_LOOKUP = {
+    'united states': [39.8, -98.5], 'usa': [39.8, -98.5], 'u.s.': [39.8, -98.5], 'america': [39.8, -98.5],
+    'russia': [61.5, 105.3], 'moscow': [55.75, 37.61],
+    'china': [35.86, 104.19], 'beijing': [39.9, 116.4], 'taiwan': [23.69, 120.96], 'taipei': [25.03, 121.56],
+    'ukraine': [48.37, 31.16], 'kyiv': [50.45, 30.52], 'kiev': [50.45, 30.52],
+    'iran': [32.42, 53.68], 'tehran': [35.68, 51.38],
+    'israel': [31.04, 34.85], 'tel aviv': [32.08, 34.78], 'jerusalem': [31.76, 35.21],
+    'palestine': [31.95, 35.20], 'gaza': [31.35, 34.30], 'west bank': [31.94, 35.25],
+    'north korea': [40.33, 127.51], 'pyongyang': [39.03, 125.73],
+    'south korea': [35.90, 127.76], 'seoul': [37.56, 126.97],
+    'japan': [36.20, 138.25], 'tokyo': [35.67, 139.65],
+    'india': [20.59, 78.96], 'new delhi': [28.61, 77.2],
+    'pakistan': [30.37, 69.34], 'islamabad': [33.68, 73.04],
+    'syria': [34.80, 38.99], 'damascus': [33.51, 36.29],
+    'iraq': [33.22, 43.67], 'baghdad': [33.31, 44.36],
+    'yemen': [15.55, 48.51], 'sanaa': [15.35, 44.2],
+    'saudi arabia': [23.88, 45.07], 'riyadh': [24.71, 46.67],
+    'turkey': [38.96, 35.24], 'ankara': [39.93, 32.85], 'istanbul': [41.0, 28.97],
+    'egypt': [26.82, 30.80], 'cairo': [30.04, 31.23],
+    'libya': [26.33, 17.22], 'tripoli': [32.90, 13.18],
+    'sudan': [12.86, 30.21], 'khartoum': [15.50, 32.55],
+    'ethiopia': [9.14, 40.48], 'addis ababa': [9.02, 38.74],
+    'somalia': [5.15, 46.19], 'mogadishu': [2.04, 45.34],
+    'afghanistan': [33.93, 67.70], 'kabul': [34.52, 69.17],
+    'myanmar': [21.91, 95.95], 'burma': [21.91, 95.95],
+    'venezuela': [6.42, -66.58], 'caracas': [10.48, -66.90],
+    'cuba': [21.52, -77.78], 'havana': [23.11, -82.36],
+    'mexico': [23.63, -102.55], 'mexico city': [19.43, -99.13],
+    'brazil': [-14.23, -51.92], 'brasilia': [-15.79, -47.88],
+    'argentina': [-38.41, -63.61], 'buenos aires': [-34.60, -58.38],
+    'united kingdom': [55.37, -3.43], 'uk': [55.37, -3.43], 'britain': [55.37, -3.43], 'london': [51.50, -0.12],
+    'france': [46.22, 2.21], 'paris': [48.85, 2.35],
+    'germany': [51.16, 10.45], 'berlin': [52.52, 13.40],
+    'poland': [51.91, 19.14], 'warsaw': [52.22, 21.01],
+    'romania': [45.94, 24.96], 'bucharest': [44.42, 26.10],
+    'hungary': [47.16, 19.50], 'budapest': [47.49, 19.04],
+    'serbia': [44.01, 21.00], 'belgrade': [44.78, 20.44],
+    'kosovo': [42.60, 20.90], 'pristina': [42.66, 21.16],
+    'georgia': [42.31, 43.35], 'tbilisi': [41.72, 44.78],
+    'moldova': [47.41, 28.36],
+    'belarus': [53.70, 27.95], 'minsk': [53.90, 27.56],
+    'latvia': [56.87, 24.60], 'lithuania': [55.16, 23.88], 'estonia': [58.59, 25.01],
+    'finland': [61.92, 25.74], 'helsinki': [60.16, 24.93],
+    'sweden': [60.12, 18.64], 'norway': [60.47, 8.46],
+    'nato': [50.87, 4.37], 'brussels': [50.85, 4.34],
+    'european union': [50.85, 4.34], 'eu': [50.85, 4.34],
+    'united nations': [40.74, -73.96], 'un': [40.74, -73.96],
+    'pentagon': [38.87, -77.05], 'washington': [38.90, -77.03], 'white house': [38.89, -77.03],
+    'kremlin': [55.75, 37.61],
+    'south china sea': [12.0, 114.0],
+    'taiwan strait': [24.0, 119.0],
+    'black sea': [43.0, 34.0],
+    'red sea': [20.0, 38.0],
+    'persian gulf': [26.0, 52.0],
+    'arctic': [80.0, 0.0],
+    'africa': [2.0, 21.0],
+    'middle east': [29.0, 41.0],
+    'asia': [34.0, 100.0],
+    'europe': [50.0, 10.0],
+    'congo': [-4.03, 21.75], 'drc': [-4.03, 21.75],
+    'niger': [17.60, 8.08],
+    'mali': [17.57, -3.99],
+    'burkina faso': [12.36, -1.56],
+    'mozambique': [-18.66, 35.52],
+    'nigeria': [9.08, 8.67], 'abuja': [9.05, 7.49], 'lagos': [6.52, 3.37],
+    'south africa': [-30.55, 22.93],
+    'kenya': [-0.02, 37.90], 'nairobi': [-1.29, 36.82],
+    'lebanon': [33.85, 35.86], 'beirut': [33.89, 35.50],
+    'jordan': [30.58, 36.23], 'amman': [31.94, 35.93],
+    'houthi': [15.55, 48.51], 'houthis': [15.55, 48.51],
+    'hezbollah': [33.85, 35.86],
+    'hamas': [31.35, 34.30],
+    'crimea': [44.95, 34.10],
+    'donbas': [48.0, 37.8], 'donetsk': [48.0, 37.8], 'luhansk': [48.56, 39.33],
+    'philippines': [12.87, 121.77], 'manila': [14.59, 120.98],
+    'vietnam': [14.05, 108.27], 'hanoi': [21.02, 105.85],
+    'indonesia': [-0.78, 113.92], 'jakarta': [-6.20, 106.84],
+    'malaysia': [4.21, 101.97],
+    'singapore': [1.35, 103.81],
+    'thailand': [15.87, 100.99], 'bangkok': [13.75, 100.51],
+    'australia': [-25.27, 133.77], 'canberra': [-35.28, 149.13],
+    'new zealand': [-40.90, 174.88],
+    'canada': [56.13, -106.34], 'ottawa': [45.42, -75.69],
+    'colombia': [4.57, -74.29], 'bogota': [4.71, -74.07],
+    'peru': [-9.18, -75.01], 'lima': [-12.04, -77.02],
+    'chile': [-35.67, -71.54], 'santiago': [-33.44, -70.65],
+    'ecuador': [-1.83, -78.18],
+    'haiti': [18.97, -72.28],
+    'honduras': [15.19, -86.24],
+    'guatemala': [15.78, -90.23],
+    'nicaragua': [12.86, -85.20],
+    'el salvador': [13.79, -88.89],
+    'panama': [8.53, -80.78],
+    'guyana': [4.86, -58.93],
+    'morocco': [31.79, -7.09],
+    'algeria': [28.03, 1.65],
+    'tunisia': [33.88, 9.53],
+    'eritrea': [15.17, 39.78],
+    'djibouti': [11.82, 42.59],
+    'oman': [21.47, 55.97],
+    'qatar': [25.35, 51.18], 'doha': [25.28, 51.52],
+    'uae': [23.42, 53.84], 'abu dhabi': [24.45, 54.37], 'dubai': [25.20, 55.27],
+    'bahrain': [26.07, 50.55],
+    'kuwait': [29.31, 47.48],
+    'uzbekistan': [41.37, 64.58],
+    'kazakhstan': [48.01, 66.92],
+    'tajikistan': [38.86, 71.27],
+    'kyrgyzstan': [41.20, 74.76],
+    'turkmenistan': [38.96, 59.55],
+    'bangladesh': [23.68, 90.35], 'dhaka': [23.81, 90.41],
+    'sri lanka': [7.87, 80.77],
+    'nepal': [28.39, 84.12],
+    'cambodia': [12.56, 104.99],
+    'laos': [19.85, 102.49],
+    'mongolia': [46.86, 103.84],
+};
+
+// ============================================================
+// SEVERITY SCORING
+// ============================================================
+const SEVERITY_KEYWORDS = {
+    critical: {
+        keywords: ['nuclear', 'invasion', 'invade', 'war declared', 'declaration of war', 'airstrike', 'airstrikes',
+            'missile launch', 'missiles fired', 'bombing', 'bombed', 'massacre', 'genocide', 'ethnic cleansing',
+            'chemical weapon', 'biological weapon', 'ground offensive', 'full-scale', 'world war',
+            'nuclear weapon', 'atomic', 'icbm', 'warhead', 'carpet bomb'],
+        score: [8, 10]
+    },
+    high: {
+        keywords: ['sanctions', 'military buildup', 'troops deployed', 'arms deal', 'naval blockade',
+            'cyber attack', 'cyberattack', 'embargo', 'military exercise', 'war games', 'mobilization',
+            'conscription', 'drone strike', 'drone attack', 'casualties', 'killed', 'deaths',
+            'wounded', 'hostage', 'kidnap', 'terror attack', 'terrorist', 'assassination',
+            'coup', 'overthrow', 'martial law', 'state of emergency', 'insurgent', 'militia',
+            'artillery', 'shelling', 'rocket attack', 'intercepted', 'shot down', 'provocation',
+            'escalation', 'retaliation', 'retaliatory', 'strike', 'conflict', 'attack',
+            'military', 'troops', 'war ', 'missile', 'weapon'],
+        score: [5, 7]
+    },
+    medium: {
+        keywords: ['diplomatic tension', 'trade dispute', 'trade war', 'protest', 'protests',
+            'unrest', 'riot', 'clashes', 'border dispute', 'territorial', 'disputed',
+            'warning', 'threat', 'threatens', 'ultimatum', 'expel diplomat', 'recall ambassador',
+            'arms race', 'weapons test', 'spy', 'espionage', 'intelligence', 'surveillance',
+            'refugee', 'displacement', 'humanitarian crisis', 'famine', 'blockade',
+            'opposition', 'crackdown', 'detained', 'arrested', 'political prisoner',
+            'tension', 'crisis', 'dispute'],
+        score: [3, 4]
+    },
+    low: {
+        keywords: ['election', 'summit', 'treaty', 'agreement', 'negotiation', 'talks',
+            'ceasefire', 'peace', 'withdrawal', 'de-escalation', 'diplomatic',
+            'alliance', 'partnership', 'cooperation', 'aid', 'humanitarian aid',
+            'policy', 'legislation', 'reform', 'vote', 'referendum'],
+        score: [1, 2]
+    }
+};
+
+// ============================================================
+// STATE
+// ============================================================
+let viewer = null;
+let currentEvents = [];
+let activeEventIndex = -1;
+let pinEntities = [];
+
+// ============================================================
+// UTILITIES
+// ============================================================
+function formatDate(date) {
+    return date.toLocaleDateString('en-US', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+    });
+}
+
+function scoreSeverity(text) {
+    const lower = text.toLowerCase();
+    for (const [level, data] of Object.entries(SEVERITY_KEYWORDS)) {
+        for (const kw of data.keywords) {
+            if (lower.includes(kw)) {
+                const [min, max] = data.score;
+                return { level, score: min + Math.floor(Math.random() * (max - min + 1)) };
+            }
+        }
+    }
+    return { level: 'medium', score: 3 };
+}
+
+function extractLocation(text) {
+    const lower = text.toLowerCase();
+    const entries = Object.entries(GEO_LOOKUP).sort((a, b) => b[0].length - a[0].length);
+    for (const [name, coords] of entries) {
+        if (lower.includes(name)) {
+            return { name: name.replace(/\b\w/g, c => c.toUpperCase()), lat: coords[0], lon: coords[1] };
+        }
+    }
+    return null;
+}
+
+function severityColor(level) {
+    switch(level) {
+        case 'critical': return '#ef4444';
+        case 'high': return '#f97316';
+        case 'medium': return '#eab308';
+        case 'low': return '#22c55e';
+        default: return '#64748b';
+    }
+}
+
+function gaugeColor(score) {
+    if (score >= 75) return '#ef4444';
+    if (score >= 50) return '#f97316';
+    if (score >= 25) return '#eab308';
+    return '#22c55e';
+}
+
+function gaugeStatus(score) {
+    if (score >= 80) return 'CRITICAL RISK';
+    if (score >= 60) return 'HIGH TENSION';
+    if (score >= 40) return 'ELEVATED';
+    if (score >= 20) return 'MODERATE';
+    return 'STABLE';
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+// ============================================================
+// DATA FETCHING — GDELT + Google News RSS (both free, no keys)
+// ============================================================
+
+// Helper: check if a date string is from today or yesterday (within 24h)
+function isRecent(dateStr) {
+    if (!dateStr) return true; // If no date, keep it (benefit of the doubt)
+    try {
+        const pubDate = new Date(dateStr);
+        if (isNaN(pubDate.getTime())) return true; // Unparseable date, keep it
+        const now = new Date();
+        const diffHours = (now - pubDate) / (1000 * 60 * 60);
+        return diffHours >= 0 && diffHours <= 36; // Within last 36 hours
+    } catch(e) {
+        return true;
+    }
+}
+
+// Approach 1: GDELT GEO 2.0 API with explicit date range
+async function fetchFromGDELT() {
+    const articles = [];
+    try {
+        // Build explicit date range: today and yesterday in YYYYMMDDHHMMSS format
+        const now = new Date();
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const pad = (n) => String(n).padStart(2, '0');
+        const toGdeltDate = (d) => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}000000`;
+
+        const startDate = toGdeltDate(yesterday);
+        const endDate = toGdeltDate(now).slice(0,8) + '235959';
+
+        const query = 'war OR conflict OR military OR missile OR sanctions OR nuclear OR troops OR airstrike OR invasion';
+        const url = `${CONFIG.GDELT_API}?query=${encodeURIComponent(query)}&mode=ArtList&maxrecords=75&format=json&sort=DateDesc&STARTDATETIME=${startDate}&ENDDATETIME=${endDate}`;
+
+        console.log('GDELT URL:', url);
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('GDELT API error');
+        const data = await resp.json();
+        if (data.articles) {
+            for (const art of data.articles) {
+                articles.push({
+                    title: art.title || '',
+                    description: art.segtitle || '',
+                    source: art.domain || art.source || 'Unknown',
+                    url: art.url || '',
+                    publishedAt: art.pubdate || art.seendate || '',
+                });
+            }
+        }
+        console.log(`GDELT returned ${articles.length} articles`);
+    } catch(e) {
+        console.warn('GDELT fetch failed:', e.message);
+    }
+    return articles;
+}
+
+// Approach 2: Google News RSS via CORS proxy — "when:1d" forces last 24h
+async function fetchFromGoogleNews() {
+    const articles = [];
+    const queries = [
+        'geopolitical conflict when:1d',
+        'military war missile when:1d',
+        'sanctions troops airstrike when:1d'
+    ];
+
+    for (const q of queries) {
+        try {
+            const rssUrl = `${CONFIG.GNEWS_RSS}?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+            const proxyUrl = `${CONFIG.CORS_PROXY}${encodeURIComponent(rssUrl)}`;
+            const resp = await fetch(proxyUrl);
+            if (!resp.ok) continue;
+            const text = await resp.text();
+
+            const parser = new DOMParser();
+            const xml = parser.parseFromString(text, 'text/xml');
+            const items = xml.querySelectorAll('item');
+
+            items.forEach(item => {
+                const title = item.querySelector('title')?.textContent || '';
+                const link = item.querySelector('link')?.textContent || '';
+                const pubDate = item.querySelector('pubDate')?.textContent || '';
+                const source = item.querySelector('source')?.textContent || '';
+                const desc = item.querySelector('description')?.textContent || '';
+
+                const tmp = document.createElement('div');
+                tmp.innerHTML = desc;
+                const cleanDesc = tmp.textContent || '';
+
+                if (title && title !== '[Removed]') {
+                    articles.push({
+                        title: title,
+                        description: cleanDesc.slice(0, 300),
+                        source: source || 'Google News',
+                        url: link,
+                        publishedAt: pubDate,
+                    });
+                }
+            });
+        } catch(e) {
+            console.warn('Google News RSS fetch failed for query:', q, e.message);
+        }
+    }
+    console.log(`Google News returned ${articles.length} articles`);
+    return articles;
+}
+
+// Combined fetch with strict date filtering
+async function fetchAllNews() {
+    const [gdeltArticles, gnewsArticles] = await Promise.all([
+        fetchFromGDELT(),
+        fetchFromGoogleNews()
+    ]);
+
+    let allArticles = [...gdeltArticles, ...gnewsArticles];
+    console.log(`Total raw: ${allArticles.length} (GDELT: ${gdeltArticles.length}, GNews: ${gnewsArticles.length})`);
+
+    // STRICT: Filter out anything older than 36 hours
+    allArticles = allArticles.filter(a => isRecent(a.publishedAt));
+    console.log(`After date filter: ${allArticles.length} articles`);
+
+    // STRICT: Only keep articles from trusted sources
+    const beforeTrust = allArticles.length;
+    allArticles = allArticles.filter(a => isTrustedSource(a));
+    console.log(`After trust filter: ${allArticles.length} of ${beforeTrust} articles from trusted sources`);
+
+    if (allArticles.length === 0) {
+        throw new Error('Could not fetch today\'s news. Please check your internet connection and try again.');
+    }
+
+    // Deduplicate by title
+    const seen = new Set();
+    const unique = allArticles.filter(a => {
+        if (!a.title || a.title === '[Removed]') return false;
+        const key = a.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 50);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+
+    // Score and extract locations
+    const scored = unique.map(article => {
+        const fullText = `${article.title} ${article.description || ''}`;
+        const sev = scoreSeverity(fullText);
+        const loc = extractLocation(fullText);
+        return { ...article, severity: sev, location: loc };
+    });
+
+    // Sort by severity, take top 10
+    scored.sort((a, b) => b.severity.score - a.severity.score);
+    return scored.slice(0, 10);
+}
+
+// ============================================================
+// GLOBE
+// ============================================================
+function initGlobe() {
+    // Use free OpenStreetMap tiles — no API token needed
+    const osmImagery = new Cesium.OpenStreetMapImageryProvider({
+        url: 'https://tile.openstreetmap.org/',
+    });
+
+    viewer = new Cesium.Viewer('cesiumContainer', {
+        baseLayerPicker: false,
+        geocoder: false,
+        homeButton: false,
+        sceneModePicker: false,
+        navigationHelpButton: false,
+        animation: false,
+        timeline: false,
+        fullscreenButton: false,
+        infoBox: false,
+        selectionIndicator: false,
+        scene3DOnly: true,
+        skyBox: false,
+        skyAtmosphere: new Cesium.SkyAtmosphere(),
+        imageryProvider: osmImagery,
+        contextOptions: { webgl: { alpha: true } }
+    });
+
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#0a0e17');
+    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#0f1724');
+    viewer.scene.skyAtmosphere.hueShift = -0.05;
+    viewer.scene.skyAtmosphere.saturationShift = -0.2;
+    viewer.scene.skyAtmosphere.brightnessShift = -0.4;
+    viewer.scene.globe.enableLighting = false;
+    viewer.scene.globe.showGroundAtmosphere = true;
+
+    viewer.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(30, 25, 20000000),
+    });
+
+    const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+    handler.setInputAction(function(click) {
+        const picked = viewer.scene.pick(click.position);
+        if (Cesium.defined(picked) && picked.id && picked.id._eventIndex !== undefined) {
+            selectEvent(picked.id._eventIndex);
+        }
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+}
+
+function plotEvents(events) {
+    pinEntities.forEach(e => viewer.entities.remove(e));
+    pinEntities = [];
+
+    events.forEach((event, idx) => {
+        if (!event.location) return;
+
+        const color = severityColor(event.severity.level);
+        const cesiumColor = Cesium.Color.fromCssColorString(color);
+
+        const entity = viewer.entities.add({
+            position: Cesium.Cartesian3.fromDegrees(event.location.lon, event.location.lat),
+            point: {
+                pixelSize: event.severity.level === 'critical' ? 14 : event.severity.level === 'high' ? 11 : 8,
+                color: cesiumColor.withAlpha(0.9),
+                outlineColor: cesiumColor.withAlpha(0.3),
+                outlineWidth: event.severity.level === 'critical' ? 8 : 4,
+                heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
+            label: {
+                text: `${idx + 1}`,
+                font: '11px sans-serif',
+                fillColor: Cesium.Color.WHITE,
+                outlineColor: Cesium.Color.BLACK,
+                outlineWidth: 2,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                pixelOffset: new Cesium.Cartesian2(0, -16),
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            }
+        });
+        entity._eventIndex = idx;
+        pinEntities.push(entity);
+    });
+}
+
+function flyToEvent(event) {
+    if (!event.location || !viewer) return;
+    viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(event.location.lon, event.location.lat, 4000000),
+        duration: 1.5,
+        orientation: {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-45),
+            roll: 0
+        }
+    });
+}
+
+// ============================================================
+// UI
+// ============================================================
+function renderEvents(events) {
+    const list = document.getElementById('events-list');
+    list.innerHTML = events.map((event, idx) => `
+        <div class="event-card severity-${event.severity.level} ${idx === activeEventIndex ? 'active' : ''}"
+             data-index="${idx}" onclick="selectEvent(${idx})">
+            <div class="event-card-top">
+                <span class="event-rank">#${idx + 1}</span>
+                <span class="severity-badge ${event.severity.level}">${event.severity.level}</span>
+                ${event.location ? `<span class="event-location">${event.location.name}</span>` : ''}
+            </div>
+            <div class="event-title">${escapeHtml(event.title)}</div>
+            <div class="event-source">${escapeHtml(event.source)} &middot; Severity: ${event.severity.score}/10</div>
+        </div>
+    `).join('');
+}
+
+function updateGauge(events) {
+    if (events.length === 0) return;
+    const avgSeverity = events.reduce((sum, e) => sum + e.severity.score, 0) / events.length;
+    const maxSeverity = Math.max(...events.map(e => e.severity.score));
+    const rawScore = (avgSeverity * 0.6 + maxSeverity * 0.4) * 10;
+    const score = Math.min(100, Math.max(1, Math.round(rawScore)));
+
+    const arc = document.getElementById('gauge-arc');
+    const scoreEl = document.getElementById('gauge-score');
+    const statusEl = document.getElementById('gauge-status');
+    const totalLength = 141.37;
+    const offset = totalLength - (score / 100) * totalLength;
+    const color = gaugeColor(score);
+
+    arc.style.stroke = color;
+    arc.style.strokeDashoffset = offset;
+    scoreEl.textContent = score;
+    scoreEl.style.color = color;
+    statusEl.textContent = gaugeStatus(score);
+    statusEl.style.color = color;
+}
+
+function selectEvent(index) {
+    if (index < 0 || index >= currentEvents.length) return;
+    activeEventIndex = index;
+    const event = currentEvents[index];
+
+    document.querySelectorAll('.event-card').forEach((card, i) => {
+        card.classList.toggle('active', i === index);
+    });
+
+    flyToEvent(event);
+
+    const popup = document.getElementById('info-popup');
+    document.getElementById('popup-severity').innerHTML =
+        `<span class="severity-badge ${event.severity.level}">${event.severity.level} &mdash; ${event.severity.score}/10</span>`;
+    document.getElementById('popup-title').textContent = event.title;
+    document.getElementById('popup-desc').textContent = event.description || 'No additional details available.';
+    document.getElementById('popup-meta').innerHTML = `
+        <span>${escapeHtml(event.source)}</span>
+        ${event.location ? `<span>${event.location.name}</span>` : ''}
+        ${event.url ? `<a href="${event.url}" target="_blank" rel="noopener">Read full article &rarr;</a>` : ''}
+    `;
+    popup.classList.add('visible');
+}
+
+function showError(msg) {
+    document.getElementById('error-text').textContent = msg;
+    document.getElementById('error-banner').classList.add('visible');
+}
+
+function hideError() {
+    document.getElementById('error-banner').classList.remove('visible');
+}
+
+// ============================================================
+// MAIN
+// ============================================================
+async function loadData() {
+    hideError();
+    try {
+        const events = await fetchAllNews();
+        currentEvents = events;
+        renderEvents(events);
+        updateGauge(events);
+        plotEvents(events);
+        document.getElementById('loading-overlay').classList.add('fade-out');
+        setTimeout(() => {
+            document.getElementById('loading-overlay').style.display = 'none';
+        }, 500);
+    } catch(e) {
+        document.getElementById('loading-overlay').classList.add('fade-out');
+        showError(e.message);
+        console.error('Failed to load data:', e);
+    }
+}
+
+function init() {
+    document.getElementById('date-display').textContent = formatDate(new Date());
+    initGlobe();
+
+    document.getElementById('popup-close').addEventListener('click', () => {
+        document.getElementById('info-popup').classList.remove('visible');
+    });
+
+    document.getElementById('retry-btn').addEventListener('click', loadData);
+
+    setInterval(loadData, CONFIG.REFRESH_INTERVAL);
+    loadData();
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
